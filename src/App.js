@@ -1,4 +1,6 @@
 import React from "react";
+import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "./style/style.scss";
 import "./style/reset.css";
 import MaskMap from "./Component/MaskMap";

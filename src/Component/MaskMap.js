@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 import * as L from "leaflet";
-import "leaflet.markercluster";
+import { MarkerClusterGroup } from "leaflet.markercluster";
 import marker from "../style/img/marker.svg";
 import phone from "../style/img/phone.svg";
 import { GetMaskData, blueIcon } from "./common/GetData";
@@ -41,7 +41,7 @@ function MaskMap() {
     const importData = () =>
       GetMaskData().then((data) => {
         storedataRef.current = data;
-        const markers = L.markerClusterGroup().addTo(map);
+        const markers = new MarkerClusterGroup().addTo(map);
         for (let i = 0; i < data.length - 1; i++) {
           const [lon, lat] = data[i].geometry.coordinates;
           markers.addLayer(
