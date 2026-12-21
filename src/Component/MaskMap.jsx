@@ -4,29 +4,40 @@ import * as L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import marker from "../style/img/marker.svg";
 import phone from "../style/img/phone.svg";
-import { GetMaskData, blueIcon } from "./common/GetData";
+import { blueIcon } from "./common/GetData";
 
 const maskStatus = (n) => (n === 0 ? "soldout" : "stock");
 
+// Store data comes from a third party, so it must not be parsed as HTML
+const escapeHTML = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        char
+      ],
+  );
+
 const storePopupHTML = (props) =>
   `<div>
-    <div class="store-name">${props.name}</div>
+    <div class="store-name">${escapeHTML(props.name)}</div>
     <div class="store-info">
-      <img class="icon" src="${marker}" />${props.address}
+      <img class="icon" src="${marker}" />${escapeHTML(props.address)}
     </div>
     <div class="store-info">
-      <img class="icon" src="${phone}" />${props.phone}
+      <img class="icon" src="${phone}" />${escapeHTML(props.phone)}
     </div>
     <div class="mask-status">
-      <div class='popup mask-item ${maskStatus(props.mask_adult)}'>大人: ${props.mask_adult}</div>
-      <div class='popup mask-item ${maskStatus(props.mask_child)}'>小孩: ${props.mask_child}</div>
+      <div class='popup mask-item ${maskStatus(props.mask_adult)}'>大人: ${escapeHTML(props.mask_adult)}</div>
+      <div class='popup mask-item ${maskStatus(props.mask_child)}'>小孩: ${escapeHTML(props.mask_child)}</div>
     </div>
   </div>`;
 
-function MaskMap() {
+function MaskMap({ stores }) {
   const location = useSelector((state) => state);
   const mapRef = useRef(null);
-  const storedataRef = useRef([]);
+  const clusterRef = useRef(null);
+  const storesRef = useRef(stores);
   const initialLocation = useRef(location);
 
   useEffect(() => {
@@ -38,50 +49,24 @@ function MaskMap() {
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
 
-    const cluster = new MarkerClusterGroup().addTo(map);
-    const markers = new Map(); // store id -> marker
-    let disposed = false;
+    clusterRef.current = new MarkerClusterGroup().addTo(map);
 
-    const importData = async () => {
-      const data = await GetMaskData();
-      // Keep the current markers if this refresh failed
-      if (!data || disposed) return;
-      storedataRef.current = data;
+    return () => map.remove();
+  }, []);
 
-      // Update markers in place, so that an open popup survives the refresh
-      const stale = new Map(markers);
-      const added = [];
-      data.forEach(({ properties, geometry }) => {
+  useEffect(() => {
+    storesRef.current = stores;
+    clusterRef.current.clearLayers();
+    clusterRef.current.addLayers(
+      stores.map(({ properties, geometry }) => {
         const [lon, lat] = geometry.coordinates;
-        const html = storePopupHTML(properties);
-        const existing = markers.get(properties.id);
-        if (existing?.getLatLng().equals([lat, lon])) {
-          existing.setPopupContent(html);
-          stale.delete(properties.id);
-          return;
-        }
-        const newMarker = L.marker([lat, lon], { icon: blueIcon }).bindPopup(
-          html,
+        return L.marker([lat, lon], { icon: blueIcon }).bindPopup(
+          storePopupHTML(properties),
           { closeButton: false },
         );
-        markers.set(properties.id, newMarker);
-        added.push(newMarker);
-      });
-      stale.forEach((oldMarker, id) => {
-        if (markers.get(id) === oldMarker) markers.delete(id);
-      });
-      cluster.removeLayers([...stale.values()]);
-      cluster.addLayers(added);
-    };
-
-    importData();
-    const timer = setInterval(importData, 60000);
-    return () => {
-      disposed = true;
-      clearInterval(timer);
-      map.remove();
-    };
-  }, []);
+      }),
+    );
+  }, [stores]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -89,7 +74,7 @@ function MaskMap() {
 
     map.panTo(location);
 
-    const centerStore = storedataRef.current.find(
+    const centerStore = storesRef.current.find(
       (store) =>
         store.geometry.coordinates[1] === location[0] &&
         store.geometry.coordinates[0] === location[1],

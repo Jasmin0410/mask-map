@@ -1,26 +1,13 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useDispatch } from "react-redux";
 import { updateLocation } from "../redux/action";
 import StoreList from "./navbar/StoreList";
-import { GetMaskData } from "./common/GetData";
 import CityCountyData from "./common/CityCountyData.json";
 
-export default function NavBar() {
+export default function NavBar({ stores, failed }) {
   const dispatch = useDispatch();
-  const [data, setData] = useState([]);
   const [cityName, setCityName] = useState("新北市");
   const [areaName, setAreaName] = useState("新店區");
-
-  useEffect(() => {
-    const importData = () =>
-      GetMaskData().then((stores) => {
-        // Keep the previous data if this refresh failed
-        if (stores) setData(stores);
-      });
-    importData();
-    const timer = setInterval(importData, 600000);
-    return () => clearInterval(timer);
-  }, []);
 
   const cityOptions = CityCountyData.map((city) => (
     <option key={city.CityEngName} value={city.CityName}>
@@ -36,7 +23,7 @@ export default function NavBar() {
     </option>
   ));
 
-  const stockStores = data.filter((store) => {
+  const stockStores = stores.filter((store) => {
     const info = store.properties;
     return (
       info.address.includes(cityName + areaName) &&
@@ -44,12 +31,12 @@ export default function NavBar() {
     );
   });
 
-  const storeList = data.filter((store) =>
+  const storeList = stores.filter((store) =>
     store.properties.address.includes(cityName + areaName),
   );
 
   const panToFirstStock = (city, area) => {
-    const firstStock = data.find((store) => {
+    const firstStock = stores.find((store) => {
       const info = store.properties;
       return (
         info.address.includes(city + area) &&
@@ -78,6 +65,8 @@ export default function NavBar() {
     panToFirstStock(newCity, firstArea);
   };
 
+  // All stores share the same update time
+  const updated = stores[0]?.properties.updated;
 
   return (
     <div className="navbar">
@@ -102,6 +91,19 @@ export default function NavBar() {
         <div className="city-total">
           能取得口罩的藥局有：<span>{stockStores.length}</span>家
         </div>
+
+        {updated && (
+          <div className="data-note">
+            資料更新時間：{updated}
+            <br />
+            資料來源已停止更新，以下為歷史資料，非目前庫存
+          </div>
+        )}
+        {failed && (
+          <div className="data-note" role="alert">
+            資料載入失敗，稍後會自動重試
+          </div>
+        )}
       </div>
 
       <StoreList stores={storeList} />

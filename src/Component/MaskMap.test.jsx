@@ -2,21 +2,22 @@ import { act, render } from "@testing-library/react";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { updateLocation } from "../redux/action";
 import { store } from "../redux/store";
 import MaskMap from "./MaskMap";
 
-const pharmacy = (id, lon, adult = 5) => ({
-  properties: { id, name: id, address: "", phone: "", mask_adult: adult, mask_child: 0 },
+const pharmacy = (id, lon, name = id) => ({
+  properties: { id, name, address: "", phone: "", mask_adult: 5, mask_child: 0 },
   geometry: { coordinates: [lon, 25] },
 });
-const respond = (features) =>
-  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ features }) });
+const map = (stores) => (
+  <Provider store={store}>
+    <MaskMap stores={stores} />
+  </Provider>
+);
 
 let groups;
 beforeEach(() => {
-  vi.useFakeTimers();
-  vi.stubGlobal("fetch", vi.fn());
-  vi.spyOn(console, "error").mockImplementation(() => {});
   groups = new Set();
   const addLayers = MarkerClusterGroup.prototype.addLayers;
   vi.spyOn(MarkerClusterGroup.prototype, "addLayers").mockImplementation(
@@ -26,44 +27,24 @@ beforeEach(() => {
     },
   );
 });
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.restoreAllMocks());
 
-const renderMap = async () => {
-  render(<Provider store={store}><MaskMap /></Provider>);
-  await act(() => vi.advanceTimersByTimeAsync(0));
-};
-const refresh = () => act(() => vi.advanceTimersByTimeAsync(60000));
 const layers = () => [...groups].flatMap((group) => group.getLayers());
 
-test("shows every store, including the last one", async () => {
-  respond([pharmacy("a", 121), pharmacy("b", 122)]);
-  await renderMap();
+test("shows every store and replaces them when the data changes", () => {
+  const { rerender } = render(map([]));
+  expect(layers()).toHaveLength(0);
+  rerender(map([pharmacy("a", 121), pharmacy("b", 122)]));
   expect(layers()).toHaveLength(2);
+  rerender(map([pharmacy("c", 123)]));
+  expect(layers().map((l) => l.getLatLng().lng)).toEqual([123]);
 });
 
-test("refreshing updates markers instead of stacking them", async () => {
-  respond([pharmacy("a", 121), pharmacy("b", 122), pharmacy("c", 123)]);
-  await renderMap();
-  const first = layers().find((l) => l.getLatLng().lng === 121);
-
-  // a: new stock, b: moved, c: removed, d: new
-  respond([pharmacy("a", 121, 99), pharmacy("b", 120), pharmacy("d", 119)]);
-  await refresh();
-  expect(layers().map((l) => l.getLatLng().lng).sort()).toEqual([119, 120, 121]);
-  expect(layers()).toContain(first);
-  expect(first.getPopup().getContent()).toContain("大人: 99");
-});
-
-test("a failed refresh keeps the existing markers", async () => {
-  respond([pharmacy("a", 121)]);
-  await renderMap();
-  fetch.mockRejectedValueOnce(new Error("offline"));
-  await refresh();
-  fetch.mockResolvedValueOnce({ ok: false, status: 500 });
-  await refresh();
-  expect(layers()).toHaveLength(1);
+test("does not render HTML from the store data", () => {
+  const name = `<img src=x onerror="alert(1)"> & 'x'`;
+  const { container } = render(map([pharmacy("a", 121, name)]));
+  expect(layers()[0].getPopup().getContent()).not.toContain("<img src=x");
+  act(() => store.dispatch(updateLocation([25, 121])));
+  expect(container.querySelector(".store-name").textContent).toBe(name);
+  expect(container.querySelector("[onerror]")).toBeNull();
 });

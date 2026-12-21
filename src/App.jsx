@@ -5,12 +5,15 @@ import "./style/style.scss";
 import "./style/reset.css";
 import MaskMap from "./Component/MaskMap";
 import NavBar from "./Component/NavBar";
+import { useMaskData } from "./useMaskData";
 
 function App() {
+  const { stores, failed } = useMaskData();
+
   return (
     <div className="container">
-      <NavBar />
-      <MaskMap />
+      <NavBar stores={stores} failed={failed} />
+      <MaskMap stores={stores} />
     </div>
   );
 }
