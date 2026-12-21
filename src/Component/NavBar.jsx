@@ -12,7 +12,11 @@ export default function NavBar() {
   const [areaName, setAreaName] = useState("新店區");
 
   useEffect(() => {
-    const importData = () => GetMaskData().then(setData);
+    const importData = () =>
+      GetMaskData().then((stores) => {
+        // Keep the previous data if this refresh failed
+        if (stores) setData(stores);
+      });
     importData();
     const timer = setInterval(importData, 600000);
     return () => clearInterval(timer);
