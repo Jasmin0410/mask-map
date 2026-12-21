@@ -1,15 +1,18 @@
 import * as L from "leaflet";
 
-//link API and get mask data
+// Fetch mask data; resolves to null when the request fails
 export async function GetMaskData() {
   try {
     const res = await fetch(
       "https://raw.githubusercontent.com/kiang/pharmacies/master/json/points.json?fbclid=IwAR0oowBRjj1goAMqtnugBiXMTMY8OCl14TGmgt3YDJi9w5BXs4VsfZQ9mDI",
     );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (!Array.isArray(data?.features)) throw new Error("Unexpected data format");
     return data.features;
   } catch (err) {
-    return console.log(err);
+    console.error("Failed to load mask data:", err);
+    return null;
   }
 }
 

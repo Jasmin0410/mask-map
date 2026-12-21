@@ -12,10 +12,10 @@ const storePopupHTML = (props) =>
   `<div>
     <div class="store-name">${props.name}</div>
     <div class="store-info">
-      <img class="icon" src=${marker} />${props.address}
+      <img class="icon" src="${marker}" />${props.address}
     </div>
     <div class="store-info">
-      <img class="icon" src=${phone} />${props.phone}
+      <img class="icon" src="${phone}" />${props.phone}
     </div>
     <div class="mask-status">
       <div class='popup mask-item ${maskStatus(props.mask_adult)}'>大人: ${props.mask_adult}</div>
@@ -38,29 +38,50 @@ function MaskMap() {
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
 
-    const importData = () =>
-      GetMaskData().then((data) => {
-        storedataRef.current = data;
-        const markers = new MarkerClusterGroup().addTo(map);
-        for (let i = 0; i < data.length - 1; i++) {
-          const [lon, lat] = data[i].geometry.coordinates;
-          markers.addLayer(
-            L.marker([lat, lon], { icon: blueIcon }).bindPopup(
-              storePopupHTML(data[i].properties),
-              { closeButton: false },
-            ),
-          );
+    const cluster = new MarkerClusterGroup().addTo(map);
+    const markers = new Map(); // store id -> marker
+    let disposed = false;
+
+    const importData = async () => {
+      const data = await GetMaskData();
+      // Keep the current markers if this refresh failed
+      if (!data || disposed) return;
+      storedataRef.current = data;
+
+      // Update markers in place, so that an open popup survives the refresh
+      const stale = new Map(markers);
+      const added = [];
+      data.forEach(({ properties, geometry }) => {
+        const [lon, lat] = geometry.coordinates;
+        const html = storePopupHTML(properties);
+        const existing = markers.get(properties.id);
+        if (existing?.getLatLng().equals([lat, lon])) {
+          existing.setPopupContent(html);
+          stale.delete(properties.id);
+          return;
         }
-        map.addLayer(markers);
+        const newMarker = L.marker([lat, lon], { icon: blueIcon }).bindPopup(
+          html,
+          { closeButton: false },
+        );
+        markers.set(properties.id, newMarker);
+        added.push(newMarker);
       });
+      stale.forEach((oldMarker, id) => {
+        if (markers.get(id) === oldMarker) markers.delete(id);
+      });
+      cluster.removeLayers([...stale.values()]);
+      cluster.addLayers(added);
+    };
 
     importData();
     const timer = setInterval(importData, 60000);
     return () => {
+      disposed = true;
       clearInterval(timer);
       map.remove();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
